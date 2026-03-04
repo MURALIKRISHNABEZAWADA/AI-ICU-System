@@ -1,0 +1,25 @@
+{
+  "accuracy": 1.0,
+  "auc_roc": 1.0,
+  "n_features": 17,
+  "feature_importance": {
+    "heart_rate": 0.0024032092187553644,
+    "systolic_bp": 0.05470772087574005,
+    "diastolic_bp": 0.1253342479467392,
+    "spo2": 0.13244923949241638,
+    "temperature": 0.13461308181285858,
+    "respiratory_rate": 0.08392800390720367,
+    "gcs": 0.00940923672169447,
+    "urine_output": 0.12901164591312408,
+    "lactate": 5.886604776605964e-05,
+    "wbc": 0.09995339065790176,
+    "creatinine": 0.14761093258857727,
+    "map": 0.08052005618810654,
+    "age": 1.7554320663748513e-07,
+    "gender": 0.0,
+    "admission_type": 0.0,
+    "hours_in_icu": 1.0262668581617618e-07,
+    "news2_score": 0.0
+  },
+  "model_version": "1.0.0"
+}

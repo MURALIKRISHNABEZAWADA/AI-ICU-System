@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI ICU Early Warning System</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<!-- ── TOP NAV ──────────────────────────────────────────────────────────── -->
+<nav class="navbar">
+  <div class="nav-brand">
+    <span class="pulse-dot"></span>
+    <span>AI ICU Early Warning System</span>
+  </div>
+  <div class="nav-right">
+    <span id="ws-status" class="badge badge-offline">● Disconnected</span>
+    <span id="clock" class="nav-clock">--:--:--</span>
+  </div>
+</nav>
+
+<!-- ── ALERT BANNER ─────────────────────────────────────────────────────── -->
+<div id="alert-banner" class="alert-banner hidden"></div>
+
+<!-- ── SUMMARY CARDS ────────────────────────────────────────────────────── -->
+<div class="container">
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="stat-icon icon-blue">🏥</div>
+      <div>
+        <div class="stat-value" id="total-patients">0</div>
+        <div class="stat-label">Total Patients</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon icon-green">✅</div>
+      <div>
+        <div class="stat-value green" id="normal-count">0</div>
+        <div class="stat-label">Normal</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon icon-yellow">⚠️</div>
+      <div>
+        <div class="stat-value yellow" id="deteriorating-count">0</div>
+        <div class="stat-label">Deteriorating</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon icon-red">🚨</div>
+      <div>
+        <div class="stat-value red" id="critical-count">0</div>
+        <div class="stat-label">Critical</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── MAIN GRID ───────────────────────────────────────────────────── -->
+  <div class="main-grid">
+
+    <!-- Live vitals chart -->
+    <div class="card chart-card">
+      <div class="card-header">
+        <h2>📈 Live Vitals Monitor</h2>
+        <button class="btn btn-sm" id="btn-connect">Connect</button>
+      </div>
+      <canvas id="vitalsChart" height="220"></canvas>
+    </div>
+
+    <!-- Risk gauge -->
+    <div class="card gauge-card">
+      <div class="card-header"><h2>🎯 Current Risk Score</h2></div>
+      <canvas id="gaugeChart" height="220"></canvas>
+      <div id="gauge-label" class="gauge-label">--</div>
+    </div>
+
+    <!-- Patient table -->
+    <div class="card table-card">
+      <div class="card-header">
+        <h2>👥 Ward Overview</h2>
+        <button class="btn btn-sm" id="btn-refresh-ward">Refresh Ward</button>
+      </div>
+      <div class="table-scroll">
+        <table id="patient-table">
+          <thead>
+            <tr>
+              <th>Patient ID</th><th>HR</th><th>SpO₂</th>
+              <th>SBP</th><th>Temp</th><th>GCS</th>
+              <th>NEWS2</th><th>Risk</th><th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="patient-tbody">
+            <tr><td colspan="9" class="empty-row">Click "Refresh Ward" to load patients</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Manual predict form -->
+    <div class="card form-card">
+      <div class="card-header"><h2>🔬 Manual Prediction</h2></div>
+      <div class="vitals-form">
+        <div class="form-row">
+          <label>Heart Rate (bpm)</label>
+          <input type="number" id="f-hr"   value="88"  min="0" max="300" />
+        </div>
+        <div class="form-row">
+          <label>Systolic BP (mmHg)</label>
+          <input type="number" id="f-sbp"  value="118" min="0" max="300" />
+        </div>
+        <div class="form-row">
+          <label>Diastolic BP (mmHg)</label>
+          <input type="number" id="f-dbp"  value="76"  min="0" max="200" />
+        </div>
+        <div class="form-row">
+          <label>SpO₂ (%)</label>
+          <input type="number" id="f-spo2" value="97"  min="0" max="100" />
+        </div>
+        <div class="form-row">
+          <label>Temperature (°C)</label>
+          <input type="number" id="f-temp" value="37.1" step="0.1" />
+        </div>
+        <div class="form-row">
+          <label>Respiratory Rate</label>
+          <input type="number" id="f-rr"   value="16"  min="0" max="80" />
+        </div>
+        <div class="form-row">
+          <label>GCS (3-15)</label>
+          <input type="number" id="f-gcs"  value="15"  min="3" max="15" />
+        </div>
+        <div class="form-row">
+          <label>Lactate (mmol/L)</label>
+          <input type="number" id="f-lac"  value="1.2" step="0.1" />
+        </div>
+        <div class="form-row">
+          <label>MAP (mmHg)</label>
+          <input type="number" id="f-map"  value="90"  min="0" max="200" />
+        </div>
+        <div class="form-row">
+          <label>Age</label>
+          <input type="number" id="f-age"  value="62"  min="0" max="120" />
+        </div>
+        <button class="btn btn-primary full-width" id="btn-predict">
+          Run Prediction
+        </button>
+      </div>
+
+      <!-- Result box -->
+      <div id="predict-result" class="predict-result hidden">
+        <div id="result-badge" class="result-badge"></div>
+        <div id="result-probs" class="result-probs"></div>
+        <ul id="result-recs" class="result-recs"></ul>
+      </div>
+    </div>
+
+    <!-- Feature importance chart -->
+    <div class="card fi-card">
+      <div class="card-header">
+        <h2>🧠 Feature Importance</h2>
+        <button class="btn btn-sm" id="btn-load-fi">Load</button>
+      </div>
+      <canvas id="fiChart" height="260"></canvas>
+    </div>
+
+    <!-- Event log -->
+    <div class="card log-card">
+      <div class="card-header">
+        <h2>📋 Event Log</h2>
+        <button class="btn btn-sm" id="btn-clear-log">Clear</button>
+      </div>
+      <div id="event-log" class="event-log"></div>
+    </div>
+
+  </div><!-- /main-grid -->
+</div><!-- /container -->
+
+<script src="app.js"></script>
+</body>
+</html>

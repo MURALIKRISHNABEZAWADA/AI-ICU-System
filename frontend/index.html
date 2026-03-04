@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI ICU Early Warning System</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #0d1117; color: #e6edf3; }
+    .navbar { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.5rem; background: #161b22; border-bottom: 1px solid #30363d; }
+    .nav-brand { font-size: 1.1rem; font-weight: 700; display: flex; align-items: center; gap: .7rem; }
+    .pulse { width: 10px; height: 10px; border-radius: 50%; background: #22c55e; animation: pulse 2s infinite; }
+    @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,.6); } 70% { box-shadow: 0 0 0 10px rgba(34,197,94,0); } 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); } }
+    .container { max-width: 1400px; margin: 0 auto; padding: 1.2rem; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.2rem; }
+    .stat-card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 1.2rem; display: flex; align-items: center; gap: 1rem; }
+    .stat-value { font-size: 2rem; font-weight: 800; }
+    .stat-label { font-size: .78rem; color: #8b949e; }
+    .green { color: #22c55e; } .yellow { color: #f59e0b; } .red { color: #ef4444; } .blue { color: #3b82f6; }
+    .grid { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; }
+    .card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 1.2rem; margin-bottom: 1rem; }
+    .card h2 { font-size: .95rem; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; }
+    .btn { cursor: pointer; border: none; border-radius: 6px; padding: .35rem .8rem; background: #30363d; color: #e6edf3; font-size: .8rem; font-weight: 600; }
+    .btn:hover { opacity: .8; }
+    .btn-primary { background: #3b82f6; padding: .6rem 1rem; width: 100%; margin-top: .8rem; font-size: .9rem; }
+    table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+    th, td { padding: .55rem .8rem; text-align: left; border-bottom: 1px solid #30363d; }
+    th { color: #8b949e; }
+    .badge { display: inline-block; padding: .2rem .55rem; border-radius: 20px; font-size: .72rem; font-weight: 700; }
+    .badge-normal { background: rgba(34,197,94,.15); color: #22c55e; }
+    .badge-deteriorating { background: rgba(245,158,11,.15); color: #f59e0b; }
+    .badge-critical { background: rgba(239,68,68,.15); color: #ef4444; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+    .form-row { display: flex; flex-direction: column; gap: .25rem; }
+    .form-row label { font-size: .72rem; color: #8b949e; }
+    .form-row input { background: #0d1117; border: 1px solid #30363d; border-radius: 5px; color: #e6edf3; padding: .35rem .6rem; font-size: .85rem; }
+    .result { margin-top: 1rem; padding: 1rem; border-radius: 8px; display: none; }
+    .log { height: 180px; overflow-y: auto; font-family: monospace; font-size: .78rem; }
+    .log-entry { padding: .15rem .4rem; }
+    .log-critical { color: #ef4444; } .log-warning { color: #f59e0b; } .log-info { color: #8b949e; } .log-success { color: #22c55e; }
+    #ws-status { padding: .25rem .65rem; border-radius: 20px; font-size: .78rem; font-weight: 600; background: rgba(239,68,68,.15); color: #ef4444; }
+    .ws-online { background: rgba(34,197,94,.15) !important; color: #22c55e !important; }
+  </style>
+</head>
+<body>
+<nav class="navbar">
+  <div class="nav-brand"><div class="pulse"></div> AI ICU Early Warning System</div>
+  <div style="display:flex;gap:1rem;align-items:center">
+    <span id="ws-status">● Disconnected</span>
+    <span id="clock" style="font-family:monospace;color:#8b949e"></span>
+  </div>
+</nav>
+
+<div class="container">
+  <div class="stats">
+    <div class="stat-card"><span style="font-size:1.8rem">🏥</span><div><div class="stat-value blue" id="total">0</div><div class="stat-label">Total Patients</div></div></div>
+    <div class="stat-card"><span style="font-size:1.8rem">✅</span><div><div class="stat-value green" id="normal">0</div><div class="stat-label">Normal</div></div></div>
+    <div class="stat-card"><span style="font-size:1.8rem">⚠️</span><div><div class="stat-value yellow" id="deteriorating">0</div><div class="stat-label">Deteriorating</div></div></div>
+    <div class="stat-card"><span style="font-size:1.8rem">🚨</span><div><div class="stat-value red" id="critical">0</div><div class="stat-label">Critical</div></div></div>
+  </div>
+
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>📈 Live Vitals <button class="btn" id="btn-connect">Connect Live</button></h2>
+        <canvas id="vitalsChart" height="200"></canvas>
+      </div>
+      <div class="card">
+        <h2>👥 Ward Overview <button class="btn" id="btn-ward">Refresh Ward</button></h2>
+        <div style="overflow-x:auto">
+          <table><thead><tr><th>Patient</th><th>HR</th><th>SpO₂</th><th>SBP</th><th>Temp</th><th>GCS</th><th>Risk</th><th>Action</th></tr></thead>
+          <tbody id="ward-body"><tr><td colspan="8" style="text-align:center;color:#8b949e;padding:1.5rem">Click Refresh Ward</td></tr></tbody></table>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>🔬 Manual Prediction</h2>
+        <div class="form-grid">
+          <div class="form-row"><label>Heart Rate</label><input id="hr" type="number" value="88"></div>
+          <div class="form-row"><label>Systolic BP</label><input id="sbp" type="number" value="118"></div>
+          <div class="form-row"><label>Diastolic BP</label><input id="dbp" type="number" value="76"></div>
+          <div class="form-row"><label>SpO₂ %</label><input id="spo2" type="number" value="97"></div>
+          <div class="form-row"><label>Temperature °C</label><input id="temp" type="number" value="37.1" step="0.1"></div>
+          <div class="form-row"><label>Resp Rate</label><input id="rr" type="number" value="16"></div>
+          <div class="form-row"><label>GCS (3-15)</label><input id="gcs" type="number" value="15"></div>
+          <div class="form-row"><label>Lactate</label><input id="lac" type="number" value="1.2" step="0.1"></div>
+          <div class="form-row"><label>MAP</label><input id="map" type="number" value="90"></div>
+          <div class="form-row"><label>Age</label><input id="age" type="number" value="62"></div>
+        </div>
+        <button class="btn btn-primary" id="btn-predict">🤖 Run AI Prediction</button>
+        <div class="result" id="result"></div>
+      </div>
+
+      <div class="card">
+        <h2>📋 Event Log <button class="btn" id="btn-clear">Clear</button></h2>
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = 'http://localhost:8000';
+const WS  = 'ws://localhost:8000/ws/monitor';
+let ws = null, chart = null;
+const hrs=[], spo2s=[], sbps=[], times=[];
+
+setInterval(()=>{ document.getElementById('clock').textContent = new Date().toLocaleTimeString(); },1000);
+
+// Chart
+const ctx = document.getElementById('vitalsChart').getContext('2d');
+chart = new Chart(ctx, {
+  type:'line',
+  data:{ labels:times, datasets:[
+    {label:'Heart Rate', data:hrs,  borderColor:'#ef4444', backgroundColor:'rgba(239,68,68,.08)', tension:.4, pointRadius:2},
+    {label:'SpO₂',      data:spo2s, borderColor:'#22c55e', backgroundColor:'rgba(34,197,94,.08)',  tension:.4, pointRadius:2},
+    {label:'Systolic BP',data:sbps, borderColor:'#3b82f6', backgroundColor:'rgba(59,130,246,.08)', tension:.4, pointRadius:2},
+  ]},
+  options:{ responsive:true, animation:{duration:200},
+    plugins:{legend:{labels:{color:'#8b949e',font:{size:11}}}},
+    scales:{ x:{ticks:{color:'#8b949e',maxTicksLimit:6},grid:{color:'#30363d'}}, y:{ticks:{color:'#8b949e'},grid:{color:'#30363d'}} }
+  }
+});
+
+function addLog(msg, type='info'){
+  const d = document.createElement('div');
+  d.className = `log-entry log-${type}`;
+  d.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  document.getElementById('log').prepend(d);
+}
+
+// WebSocket
+document.getElementById('btn-connect').onclick = () => {
+  if(ws){ ws.close(); ws=null; return; }
+  ws = new WebSocket(WS);
+  ws.onopen = () => {
+    document.getElementById('ws-status').textContent='● Live';
+    document.getElementById('ws-status').classList.add('ws-online');
+    document.getElementById('btn-connect').textContent='Disconnect';
+    addLog('Live monitoring connected','success');
+  };
+  ws.onmessage = (e) => {
+    const d = JSON.parse(e.data);
+    if(d.vitals){
+      const v = d.vitals;
+      times.push(new Date().toLocaleTimeString());
+      hrs.push(v.heart_rate); spo2s.push(v.spo2); sbps.push(v.systolic_bp);
+      if(times.length>20){ times.shift(); hrs.shift(); spo2s.shift(); sbps.shift(); }
+      chart.update();
+    }
+    if(d.risk_level===2) addLog(`🚨 CRITICAL — ${d.patient_id}: ${d.alert?.action}`,'critical');
+    else if(d.risk_level===1) addLog(`⚠️ WARNING — ${d.patient_id}: ${d.alert?.action}`,'warning');
+  };
+  ws.onclose = () => {
+    document.getElementById('ws-status').textContent='● Disconnected';
+    document.getElementById('ws-status').classList.remove('ws-online');
+    document.getElementById('btn-connect').textContent='Connect Live';
+    addLog('Disconnected','warning'); ws=null;
+  };
+};
+
+// Ward
+document.getElementById('btn-ward').onclick = async () => {
+  const tbody = document.getElementById('ward-body');
+  tbody.innerHTML='<tr><td colspan="8" style="text-align:center;color:#8b949e">Loading...</td></tr>';
+  try {
+    const r = await fetch(`${API}/simulate/ward?n=12`);
+    const data = await r.json();
+    tbody.innerHTML='';
+    data.patients.forEach(p => {
+      const v = p.vitals||{};
+      const cls = ['badge-normal','badge-deteriorating','badge-critical'][p.risk_level];
+      const tr = document.createElement('tr');
+      tr.innerHTML=`<td><b>${p.patient_id}</b></td><td>${v.heart_rate?.toFixed(0)}</td><td>${v.spo2?.toFixed(1)}%</td><td>${v.systolic_bp?.toFixed(0)}</td><td>${v.temperature?.toFixed(1)}°C</td><td>${v.gcs?.toFixed(0)}</td><td><span class="badge ${cls}">${p.risk_label}</span></td><td style="font-size:.72rem;color:#8b949e">${p.alert?.action||''}</td>`;
+      tbody.appendChild(tr);
+    });
+    const s=data.summary;
+    document.getElementById('total').textContent=s.total;
+    document.getElementById('normal').textContent=s.normal;
+    document.getElementById('deteriorating').textContent=s.deteriorating;
+    document.getElementById('critical').textContent=s.critical;
+    addLog(`Ward loaded — ${s.critical} critical, ${s.deteriorating} deteriorating`,'info');
+  } catch { tbody.innerHTML='<tr><td colspan="8" style="text-align:center;color:#ef4444">Error reaching backend</td></tr>'; }
+};
+
+// Predict
+document.getElementById('btn-predict').onclick = async () => {
+  const body = {
+    heart_rate:+document.getElementById('hr').value,
+    systolic_bp:+document.getElementById('sbp').value,
+    diastolic_bp:+document.getElementById('dbp').value,
+    spo2:+document.getElementById('spo2').value,
+    temperature:+document.getElementById('temp').value,
+    respiratory_rate:+document.getElementById('rr').value,
+    gcs:+document.getElementById('gcs').value,
+    lactate:+document.getElementById('lac').value,
+    map:+document.getElementById('map').value,
+    age:+document.getElementById('age').value,
+    wbc:7.5, creatinine:0.9, urine_output:0.8,
+    gender:1, admission_type:0, hours_in_icu:24, news2_score:2
+  };
+  try {
+    const r = await fetch(`${API}/predict`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d = await r.json();
+    const colors=['#22c55e','#f59e0b','#ef4444'];
+    const c=colors[d.risk_level];
+    const el=document.getElementById('result');
+    el.style.display='block';
+    el.style.background=`${c}22`;
+    el.style.border=`1px solid ${c}44`;
+    el.innerHTML=`<div style="font-size:1.2rem;font-weight:800;color:${c}">${d.risk_label} — ${d.confidence}% confident</div>
+      <div style="font-size:.8rem;margin-top:.5rem;color:#8b949e">${(d.recommendations||[]).join(' • ')}</div>`;
+    addLog(`Prediction: ${d.risk_label} (${d.confidence}%)`, d.risk_level===2?'critical':d.risk_level===1?'warning':'success');
+  } catch { addLog('Prediction failed — check backend','critical'); }
+};
+
+document.getElementById('btn-clear').onclick = () => document.getElementById('log').innerHTML='';
+addLog('Dashboard ready — click Refresh Ward or Connect Live','info');
+</script>
+</body>
+</html>
